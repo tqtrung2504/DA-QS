@@ -1,0 +1,20 @@
+# Java / Maven
+backend/target/
+*.class
+*.jar
+
+# Node / Frontend
+node_modules/
+frontend/.vite/
+
+# Env & secrets
+.env
+*.json
+!firebase-realtime-rules.json
+!firestore_rules.rules
+
+# OS / IDE
+.vscode/
+.DS_Store
+
+*.tar

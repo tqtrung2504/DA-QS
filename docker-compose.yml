@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  backend:
+    image: online-exam-backend:v3
+    ports:
+      - "8080:8080"
+    environment:
+      # Cấu hình biến môi trường cho Spring Boot nếu cần
+      # Ví dụ: spring.profiles.active=prod
+      JAVA_OPTS: "-Xmx512m -Xms256m" # Tùy chỉnh bộ nhớ JVM
+    restart: always # Tự động khởi động lại nếu container bị dừng
+
+  frontend:
+    image: online-exam-frontend:v3
+    ports:
+      - "5173:80" # Map port 5173 trên host đến port 80 của container Nginx
+    depends_on:
+      - backend # Đảm bảo backend khởi động trước frontend
+    restart: always # Tự động khởi động lại nếu container bị dừng
