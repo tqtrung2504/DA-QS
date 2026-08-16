@@ -1,0 +1,126 @@
+pipeline {
+    agent any
+
+    environment {
+        DOCKERHUB_USER = 'quangtrung254'
+
+        BACKEND_IMAGE  = "${DOCKERHUB_USER}/online-exam-backend"
+        FRONTEND_IMAGE = "${DOCKERHUB_USER}/online-exam-frontend"
+
+        IMAGE_TAG = "${BUILD_NUMBER}"
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build Backend') {
+            steps {
+                dir('backend') {
+                    sh 'chmod +x mvnw || true'
+                    sh './mvnw clean package -DskipTests'
+                }
+            }
+        }
+
+        stage('Build Frontend') {
+            steps {
+                dir('frontend') {
+                    sh 'npm ci'
+                    sh 'npm run build'
+                }
+            }
+        }
+
+        stage('Docker Login') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub',
+                        usernameVariable: 'DOCKER_USERNAME',
+                        passwordVariable: 'DOCKER_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        echo "$DOCKER_PASSWORD" | docker login \
+                            -u "$DOCKER_USERNAME" \
+                            --password-stdin
+                    '''
+                }
+            }
+        }
+
+        stage('Build Docker Images') {
+            steps {
+                sh """
+                    docker build \
+                        -t ${BACKEND_IMAGE}:${IMAGE_TAG} \
+                        -t ${BACKEND_IMAGE}:latest \
+                        ./backend
+
+                    docker build \
+                        -t ${FRONTEND_IMAGE}:${IMAGE_TAG} \
+                        -t ${FRONTEND_IMAGE}:latest \
+                        ./frontend
+                """
+            }
+        }
+
+        stage('Push Docker Images') {
+            steps {
+                sh """
+                    docker push ${BACKEND_IMAGE}:${IMAGE_TAG}
+                    docker push ${BACKEND_IMAGE}:latest
+
+                    docker push ${FRONTEND_IMAGE}:${IMAGE_TAG}
+                    docker push ${FRONTEND_IMAGE}:latest
+                """
+            }
+        }
+
+        stage('Deploy Kubernetes') {
+            steps {
+                withCredentials([
+                    file(
+                        credentialsId: 'kubeconfig',
+                        variable: 'KUBECONFIG'
+                    )
+                ]) {
+                    sh """
+                        kubectl apply -f k8s/namespace.yaml
+                        kubectl apply -f k8s/backend.yaml
+                        kubectl apply -f k8s/frontend.yaml
+                        kubectl apply -f k8s/ingress.yaml
+
+                        kubectl -n online-exam set image deployment/backend \
+                            backend=${BACKEND_IMAGE}:${IMAGE_TAG}
+
+                        kubectl -n online-exam set image deployment/frontend \
+                            frontend=${FRONTEND_IMAGE}:${IMAGE_TAG}
+
+                        kubectl -n online-exam rollout status deployment/backend
+                        kubectl -n online-exam rollout status deployment/frontend
+                    """
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Deployment thành công!'
+        }
+
+        failure {
+            echo 'Pipeline thất bại!'
+        }
+
+        always {
+            sh 'docker logout || true'
+        }
+    }
+}
